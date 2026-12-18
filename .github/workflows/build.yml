@@ -18,12 +18,8 @@ jobs:
         include:
           - os: windows-latest
             name: Windows
-          - os: macos-15
-            name: macOS-15
-          - os: macos-26
-            name: macOS-26
           - os: macos-15-intel
-            name: macOS-15-Intel
+            name: macOS
     runs-on: ${{ matrix.os }}
     name: ${{ matrix.name }}
 
