@@ -79,9 +79,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     f01 (ids::endings, "Endings", 0.6f);
     f01 (ids::sigh, "Sigh", 0.4f);
     f01 (ids::stretch, "Stretch", 0.4f);
-    f01 (ids::doubling, "Doubling", 0.0f);
+    f01 (ids::doubling, "Doubling", 0.5f);
     f01 (ids::pedal, "Pedal", 0.3f);
-    f01 (ids::pulse, "Pulse", 0.0f);
+    f01 (ids::pulse, "Pulse", 0.5f);
     onoff (ids::sync, "Sync to host", true);
     onoff (ids::sound, "Preview sound", true);
     onoff (ids::midiOut, "MIDI out", true);

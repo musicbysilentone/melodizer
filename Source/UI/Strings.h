@@ -69,12 +69,12 @@ inline const Entry* entries (int& count)
         { "d.ceiling", "Folds notes above the limit down by an octave.", "Noty nad limitem sklopí o oktávu dolů." },
         { "d.chromatic", "How notes outside the key are treated: follow their neighbour, or snap into the new scale.", "Co s notami mimo tóninu: buď následují sousední notu, nebo se přichytí do nové stupnice." },
         { "d.lift", "Phrases that fall at the end rise to a stable note instead: sounds optimistic.", "Fráze, které na konci klesají, místo toho stoupnou na stabilní tón: zní to optimisticky." },
-        { "d.endings", "Phrases that end on the root end on the 3rd or 5th instead, so they stay unresolved.", "Fráze končící na základním tónu skončí na tercii nebo kvintě, takže zůstanou nedořešené." },
+        { "d.endings", "Phrases that end on the root end on the 3rd instead, so they stay unresolved. Turning it up adds phrase ends one by one, from the last.", "Fráze končící na základním tónu skončí na tercii, takže zůstanou nedořešené. Otáčením se přidávají konce frází postupně, od posledního." },
         { "d.sigh", "A step up into a phrase end becomes a step down: the classic sigh.", "Krok nahoru do konce fráze se změní na krok dolů: klasický povzdech." },
-        { "d.stretch", "Widens the intervals: steps become leaps, the melody sounds bigger.", "Roztáhne intervaly: z kroků se stanou skoky, melodie zní větší." },
-        { "d.doubling", "Adds an octave-below copy of every note. 0 = off.", "Přidá ke každé notě kopii o oktávu níž. 0 = vypnuto." },
-        { "d.pedal", "Replaces every few notes with the root: an ostinato drone.", "Každou n-tou notu nahradí základním tónem: ostinátní prodleva." },
-        { "d.pulse", "Splits long notes into repeated 8ths (or 16ths above 50 %). 0 = off.", "Rozdělí dlouhé noty na opakované osminy (nad 50 % šestnáctiny). 0 = vypnuto." },
+        { "d.stretch", "Widens the intervals by up to 50 %, never beyond a sixth, so the melody grows but stays singable.", "Roztáhne intervaly až o 50 %, nikdy víc než o sextu, takže melodie zvětší, ale dá se pořád zpívat." },
+        { "d.doubling", "Adds notes: an octave below every note, from 50 % also the fifth above it (a power chord). 0 = off.", "Přidává noty: ke každé notě oktávu níž, od 50 % i kvintu nad ní (power chord). 0 = vypnuto." },
+        { "d.pedal", "Adds a soft root drone under every bar. Louder as you turn it up. 0 = off.", "Přidá pod každý takt tichou prodlevu na základním tónu. S knobem sílí. 0 = vypnuto." },
+        { "d.pulse", "The steady pulse of the loop: quarters, eighths (middle) or sixteenths (top third).", "Stálý puls smyčky: čtvrťové noty, osminy (uprostřed) nebo šestnáctiny (horní třetina)." },
         { "d.output", "The processed clip plays in sync with your DAW. Export it when you are happy.", "Upravený klip hraje synchronně s DAW. Až budeš spokojený, vyexportuj ho." },
         // key prompt
         { "analysisDone", "ANALYSIS DONE", "ANALÝZA HOTOVÁ" },
@@ -109,17 +109,76 @@ inline const Entry* entries (int& count)
           "2. Confirm the key the melody is in.\n"
           "3. Pick a mood at the top, then turn the big knob on the right and choose a scale family.\n"
           "4. Press play in your DAW: with Sync to host on, the processed melody plays in time. The ▶ button plays it on its own.\n"
-          "5. Original / Processed switches what you hear, so you can compare.\n"
+          "5. Original / Processed switches what you hear, so you can compare. In the standalone app the space bar plays and stops.\n"
           "6. Export MIDI to DAW, then drag the clip onto a MIDI track. MELODIZER goes silent afterwards.\n\n"
           "Tip: put an instrument after MELODIZER, or keep Preview sound on (Output card) to hear it directly.",
           "1. Přetáhni .mid soubor do okna (nebo Vstup > Načíst MIDI).\n"
           "2. Potvrď tóninu, ve které melodie je.\n"
           "3. Nahoře vyber náladu, pak otoč velkým knobem vpravo a zvol rodinu stupnic.\n"
           "4. Spusť přehrávání v DAW: se zapnutým Sync s DAW hraje upravená melodie v rytmu. Tlačítko ▶ ji přehraje samostatně.\n"
-          "5. Původní / Upravená přepíná, co slyšíš, abys mohl porovnat.\n"
+          "5. Původní / Upravená přepíná, co slyšíš, abys mohl porovnat. V samostatné aplikaci mezerník spouští a zastavuje přehrávání.\n"
           "6. Export MIDI do DAW a pak přetáhni klip na MIDI stopu. MELODIZER potom zmlkne.\n\n"
           "Tip: za MELODIZER dej nástroj, nebo nech zapnutý Náhledový zvuk (karta Výstup) a slyšíš ho rovnou." },
         { "close", "Close", "Zavřít" },
+        // tooltips
+        { "t.mood", "Mood: what the melody should feel like. Each mood has its own main knob, scale families and two cards of its own.", "Nálada: jak má melodie vyznít. Každá nálada má vlastní hlavní knob, rodiny stupnic a dvě vlastní karty." },
+        { "t.view", "Original / Processed: what you hear and see. Switch while playing to compare. Export always uses the processed melody.", "Původní / Upravená: co slyšíš a vidíš. Přepínej během přehrávání a porovnávej. Export vždy bere upravenou melodii." },
+        { "t.keyChip", "Source key → resulting key. Click to change the source key.", "Zdrojová tónina → výsledná tónina. Kliknutím změníš zdrojovou tóninu." },
+        { "t.lang", "Interface language.", "Jazyk rozhraní." },
+        { "t.help", "How MELODIZER works and what every control does.", "Jak MELODIZER funguje a co dělá každý ovládací prvek." },
+        { "t.power", "Turns MELODIZER on or off. When off it plays and sends nothing.", "Zapne nebo vypne MELODIZER. Vypnutý nic nehraje ani neposílá." },
+        { "t.gear", "Audio settings: output device, sample rate, buffer size.", "Nastavení zvuku: výstupní zařízení, vzorkovací frekvence, buffer." },
+        { "t.toggle", "Turns this card's effect on or off.", "Zapne nebo vypne účinek této karty." },
+        { "t.card", "Click the card to see its settings below.", "Kliknutím na kartu uvidíš její nastavení dole." },
+        { "t.knob", "Drag up or down to change. Double-click resets it.", "Táhni nahoru nebo dolů. Dvojklik vrátí výchozí hodnotu." },
+        { "t.ladder", "Target mode: click to set the main knob exactly to this mode. Greyed-out modes can't be reached from the source key in this direction.", "Cílový mód: kliknutím nastavíš hlavní knob přesně na něj. Šedé módy ze zdrojové tóniny tímto směrem dosáhnout nejdou." },
+        { "t.sync", "Sync to host: plays together with your DAW's transport, in the project's tempo.", "Sync s DAW: hraje spolu s přehráváním v DAW, v tempu projektu." },
+        { "t.play", "Plays the processed clip in a loop on its own, even when the DAW is stopped.", "Přehraje upravený klip ve smyčce samostatně, i když DAW stojí." },
+        { "t.playStandalone", "Play / stop the processed clip in a loop. Shortcut: space bar.", "Přehrát / zastavit upravený klip ve smyčce. Zkratka: mezerník." },
+        { "t.export", "Export the processed melody: drag it into your DAW or save it as a .mid file.", "Export upravené melodie: přetáhni ji do DAW nebo ji ulož jako .mid soubor." },
+        { "t.reset", "Puts the selected card back to its default settings.", "Vrátí vybranou kartu do výchozího nastavení." },
+        { "t.load", "Open a .mid file. You can also drop it anywhere on the window.", "Otevřít .mid soubor. Můžeš ho také přetáhnout kamkoli do okna." },
+        { "t.track", "Which track of the MIDI file to use.", "Kterou stopu z MIDI souboru použít." },
+        { "t.changeKey", "Opens the key choice again.", "Znovu otevře volbu tóniny." },
+        { "t.sound", "Built-in preview sound. Turn it off when an instrument in your DAW plays the notes.", "Vestavěný náhledový zvuk. Vypni ho, když noty hraje nástroj v DAW." },
+        { "t.midiOut", "Sends the processed notes to MIDI out, for an instrument on another track.", "Posílá upravené noty na MIDI výstup, pro nástroj na jiné stopě." },
+        { "t.roll", "Piano roll. Processed view: light purple = changed note, dashed = where it was, outlined = note added by MELODIZER.", "Piano roll. Upravená verze: světle fialová = změněná nota, čárkovaně = kde byla původně, obrys = nota přidaná MELODIZERem." },
+        { "t.octaveSeg", "Moves the whole melody by octaves.", "Posune celou melodii o oktávy." },
+        { "t.update", "A new version of MELODIZER is available.", "Je k dispozici nová verze MELODIZERu." },
+        // update banner
+        { "updateText", "MELODIZER %v is available (you have %c).", "Je k dispozici MELODIZER %v (máš %c)." },
+        { "download", "Download", "Stáhnout" },
+        // help, controls column
+        { "helpControlsTitle", "Controls", "Ovládání" },
+        { "helpControls",
+          "Mood (top): Dark, Happy, Melancholic, Epic, Hypnotic.\n"
+          "Original / Processed: compare before and after.\n"
+          "Key chip: source key → resulting key; click to change.\n"
+          "Input: loaded clip, track. Off = melody untouched.\n"
+          "Key: detected source key and how sure the analysis is.\n"
+          "Result: resulting key and which scale degrees change.\n"
+          "Global pitch: whole melody −12 to +12 semitones. A yellow dot means MELODIZER suggests a shift.\n"
+          "Octave transpose: whole melody −2 to +2 octaves.\n"
+          "Two mood cards: change with the mood (Ceiling, Chromatic, Lift, Endings, Sigh, Stretch, Doubling, Pedal, Pulse).\n"
+          "Output: preview sound and MIDI out.\n"
+          "Main knob (right): how strong the change is. Target mode chips jump straight to a mode.\n"
+          "Scale family: four flavours of each mood.\n"
+          "Sync to host, ▶ play, Export MIDI to DAW.\n\n"
+          "Hover over any control to see what it does. Double-click a knob to reset it.",
+          "Nálada (nahoře): Dark, Happy, Melancholic, Epic, Hypnotic.\n"
+          "Původní / Upravená: porovnání před a po.\n"
+          "Tónina v liště: zdrojová → výsledná; kliknutím změníš.\n"
+          "Vstup: načtený klip, stopa. Vypnuto = melodie beze změny.\n"
+          "Tónina: rozpoznaná zdrojová tónina a jistota analýzy.\n"
+          "Výsledek: výsledná tónina a které stupně se mění.\n"
+          "Celková výška: celá melodie −12 až +12 půltónů. Žlutá tečka = MELODIZER navrhuje posun.\n"
+          "Posun o oktávy: celá melodie −2 až +2 oktávy.\n"
+          "Dvě karty nálady: mění se s náladou (Strop, Chromatika, Zvednutí, Konce frází, Povzdech, Roztažení, Zdvojení, Prodleva, Pulz).\n"
+          "Výstup: náhledový zvuk a MIDI výstup.\n"
+          "Hlavní knob (vpravo): jak silná je změna. Cílové módy na něj skočí přímo.\n"
+          "Rodina stupnic: čtyři odstíny každé nálady.\n"
+          "Sync s DAW, ▶ přehrát, Export MIDI do DAW.\n\n"
+          "Najeď myší na jakýkoli prvek a uvidíš, co dělá. Dvojklik na knob vrátí výchozí hodnotu." },
         { "badFile", "Could not load the file", "Soubor nejde načíst" },
     };
     count = (int) (sizeof (e) / sizeof (e[0]));

@@ -1,7 +1,9 @@
 // Unit tests for the MELODIZER engine. Build: see CMakeLists (target MelodizerTests).
 #include "../Source/Engine/Engine.h"
 
+#include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <set>
 
 using namespace mel;
@@ -78,15 +80,31 @@ int main()
         CHECK (pc != 5 && pc != 11);   // no F, no B
     }
 
+    // Melancholic endings: predictable, the last phrase end first, always to the 3rd
+    s.mood = Mood::Melancholic; s.family = 1; s.sigh = 0; s.amount = 1;
+    s.endings = 0.1f; auto e1 = process (mel, s);
+    s.endings = 0.2f; auto e2 = process (mel, s);
+    CHECK (e1.notes.back().note.pitch == e2.notes.back().note.pitch);
+    CHECK (((e1.notes.back().note.pitch % 12) + 12) % 12 == 3);   // C -> Eb in C minor
     // Melancholic: last note (C, root) becomes unresolved
     s.mood = Mood::Melancholic; s.family = 1; s.endings = 1; s.sigh = 0; s.amount = 1; r = process (mel, s);
     CHECK (r.targetScale == Aeolian);
     CHECK (((r.notes.back().note.pitch % 12) + 12) % 12 != 0);
 
-    // Epic doubling adds notes
-    s.mood = Mood::Epic; s.family = 0; s.doubling = 1; s.stretch = 0.5f; r = process (mel, s);
+    // Epic doubling: octave below, plus the fifth from 50 %
+    s.mood = Mood::Epic; s.family = 0; s.doubling = 0.3f; s.stretch = 0.5f; r = process (mel, s);
     CHECK (r.notesAdded == (int) mel.size());
-    CHECK (r.notes.size() == 2 * mel.size());
+    s.doubling = 1; r = process (mel, s);
+    CHECK (r.notesAdded == 2 * (int) mel.size());
+
+    // Epic stretch never makes leaps wider than a major sixth
+    s.doubling = 0; s.stretch = 1; s.amount = 1; r = process (mel, s);
+    {
+        int prev = -1, worst = 0;
+        for (auto& o : r.notes) { if (prev >= 0) worst = std::max (worst, std::abs (o.note.pitch - prev)); prev = o.note.pitch; }
+        std::printf ("epic widest leap: %d st\n", worst);
+        CHECK (worst <= 9);
+    }
 
     // Epic stretch widens the range
     s.doubling = 0; s.stretch = 0; s.amount = 0.5f; auto narrow = process (mel, s);
@@ -95,15 +113,28 @@ int main()
     CHECK (range (wide) > range (narrow));
 
     // Hypnotic Minimal: only root, 3rd, 5th; narrow range
-    s.mood = Mood::Hypnotic; s.family = 1; s.amount = 1; s.pedal = 0; s.pulse = 0; r = process (mel, s);
+    s.mood = Mood::Hypnotic; s.family = 1; s.amount = 1; s.pedal = 0; s.pulse = 0.5f; r = process (mel, s);
     std::set<int> pcs;
     for (auto& o : r.notes) pcs.insert (((o.note.pitch % 12) + 12) % 12);
     CHECK (pcs.size() <= 3);
     CHECK (range (r) <= 12);
 
-    // Hypnotic pulse adds notes
-    s.pulse = 1; r = process (mel, s);
-    CHECK (r.notesAdded > 0);
+    // Hypnotic keeps a steady pulse: every note on the 8th-note grid, one per step, 2-beat motif repeated
+    {
+        bool onGrid = true;
+        for (auto& o : r.notes) onGrid = onGrid && std::abs (o.note.start * 2 - std::round (o.note.start * 2)) < 1e-6;
+        CHECK (onGrid);
+        CHECK (r.notes.size() == 32);   // 16 beats of 8ths
+        bool repeats = true;            // beats 2-4 repeat beats 0-2
+        for (size_t i = 0; i < 4; ++i) repeats = repeats && r.notes[i].note.pitch == r.notes[i + 4].note.pitch;
+        CHECK (repeats);
+    }
+    // Pedal adds one drone per bar
+    s.pedal = 0.5f; r = process (mel, s);
+    CHECK (r.notes.size() == 36);
+    // Sixteenths
+    s.pedal = 0; s.pulse = 1; r = process (mel, s);
+    CHECK (r.notes.size() == 64);
 
     // Clip length
     CHECK (clipLengthBeats (mel) == 16.0);

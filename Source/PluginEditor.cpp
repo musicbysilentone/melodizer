@@ -1,6 +1,10 @@
 #include "PluginEditor.h"
 #include "UI/Strings.h"
 
+#if JucePlugin_Build_Standalone
+ #include <juce_audio_plugin_client/Standalone/juce_StandaloneFilterWindow.h>
+#endif
+
 using namespace theme;
 using text::tr;
 using text::u8;
@@ -8,6 +12,18 @@ using text::u8;
 namespace
 {
 // ---------------------------------------------------------------- helpers
+#if JucePlugin_Build_Standalone
+juce::StandalonePluginHolder* standaloneHolder()
+{
+    return juce::JUCEApplicationBase::isStandaloneApp() ? juce::StandalonePluginHolder::getInstance() : nullptr;
+}
+#else
+void* standaloneHolder() { return nullptr; }
+#endif
+
+bool isStandalone() { return juce::JUCEApplicationBase::isStandaloneApp(); }
+
+
 void setParam (MelodizerProcessor& p, const juce::String& id, float realValue)
 {
     if (auto* prm = p.apvts.getParameter (id))
@@ -30,6 +46,7 @@ void styleButton (juce::Button& b, const char* style, float fontSize = 13.0f, bo
     b.getProperties().set ("bold", bold);
     b.getProperties().set ("radius", radius);
     b.setMouseCursor (juce::MouseCursor::PointingHandCursor);
+    b.setMouseClickGrabsKeyboardFocus (false);   // keeps the space bar for play / pause
 }
 
 void drawPanel (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour fill, juce::Colour stroke, float radius)
@@ -69,8 +86,12 @@ std::array<SlotDef, 2> slotsFor (mel::Mood m)
 // ---------------------------------------------------------------- icon buttons
 struct IconButton : juce::Button
 {
-    enum Kind { Power, Play, Help, Close, Grip };
-    IconButton (Kind k) : juce::Button ({}), kind (k) { setMouseCursor (juce::MouseCursor::PointingHandCursor); }
+    enum Kind { Power, Play, Help, Close, Grip, Gear };
+    IconButton (Kind k) : juce::Button ({}), kind (k)
+    {
+        setMouseCursor (juce::MouseCursor::PointingHandCursor);
+        setMouseClickGrabsKeyboardFocus (false);
+    }
     Kind kind;
     bool playing = false;
 
@@ -110,6 +131,18 @@ struct IconButton : juce::Button
                 g.strokePath (p, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
                 g.drawLine (c.x, c.y - 7, c.x, c.y - 1, 1.6f);
             }
+            else if (kind == Gear)
+            {
+                juce::Path p;
+                for (int i = 0; i < 8; ++i)
+                {
+                    const float a = juce::MathConstants<float>::twoPi * (float) i / 8.0f;
+                    p.startNewSubPath (c.x + 5.5f * std::sin (a), c.y - 5.5f * std::cos (a));
+                    p.lineTo (c.x + 8.5f * std::sin (a), c.y - 8.5f * std::cos (a));
+                }
+                g.strokePath (p, juce::PathStrokeType (2.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+                g.drawEllipse (juce::Rectangle<float> (12, 12).withCentre (c), 1.8f);
+            }
             else if (kind == Help)
             {
                 g.setFont (ui (15.0f, true));
@@ -125,7 +158,7 @@ struct IconButton : juce::Button
 };
 
 // ---------------------------------------------------------------- card
-class Card : public juce::Component
+class Card : public juce::Component, public juce::SettableTooltipClient
 {
 public:
     enum Kind { Text, Knob, Segments };
@@ -160,6 +193,8 @@ public:
     {
         knobAttach.reset();
         knobAttach = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (st, id, knob);
+        if (auto* prm = st.getParameter (id))
+            knob.setDoubleClickReturnValue (true, prm->convertFrom0to1 (prm->getDefaultValue()));
         fmt = std::move (f);
         setKind (Knob);
         repaint();
@@ -243,7 +278,7 @@ public:
 };
 
 // ---------------------------------------------------------------- piano roll
-class PianoRoll : public juce::Component
+class PianoRoll : public juce::Component, public juce::SettableTooltipClient
 {
 public:
     explicit PianoRoll (MelodizerProcessor& p) : proc (p) {}
@@ -685,7 +720,7 @@ public:
     void refreshText() { close.setButtonText (tr ("close")); }
     void resized() override
     {
-        dialog = juce::Rectangle<int> (620, 440).withCentre (getLocalBounds().getCentre());
+        dialog = juce::Rectangle<int> (1040, 640).withCentre (getLocalBounds().getCentre());
         close.setBounds (dialog.getRight() - 26 - 110, dialog.getBottom() - 66, 110, 40);
     }
     void paintDialog (juce::Graphics& g) override
@@ -694,9 +729,19 @@ public:
         g.setFont (ui (21.0f, true));
         g.setColour (ink);
         g.drawText (tr ("helpTitle"), d.getX(), d.getY(), d.getWidth(), 28, juce::Justification::left);
-        g.setFont (ui (13.5f));
+        const int colW = (d.getWidth() - 40) / 2;
+        g.setFont (ui (13.0f));
         g.setColour (textDim);
-        g.drawMultiLineText (tr ("helpBody"), d.getX(), d.getY() + 54, d.getWidth(), juce::Justification::left, 4.0f);
+        g.drawMultiLineText (tr ("helpBody"), d.getX(), d.getY() + 56, colW, juce::Justification::left, 3.0f);
+        const int x2 = d.getX() + colW + 40;
+        g.setColour (line);
+        g.fillRect (x2 - 20, d.getY() + 44, 1, d.getHeight() - 110);
+        g.setFont (ui (15.0f, true));
+        g.setColour (ink);
+        g.drawText (tr ("helpControlsTitle"), x2, d.getY() + 30, colW, 20, juce::Justification::left);
+        g.setFont (ui (12.5f));
+        g.setColour (textDim);
+        g.drawMultiLineText (tr ("helpControls"), x2, d.getY() + 70, colW, juce::Justification::left, 2.0f);
     }
     juce::TextButton close;
 };
@@ -793,6 +838,40 @@ public:
 };
 } // namespace
 
+// ================================================================ update banner
+struct UpdateBanner : juce::Component
+{
+    UpdateBanner()
+    {
+        styleButton (download, "amber", 12.0f, true, 8.0f);
+        download.onClick = [this] { if (page.isNotEmpty()) juce::URL (page).launchInDefaultBrowser(); };
+        close.onClick = [this] { dismissed = true; setVisible (false); };
+        close.setTitle ("Dismiss");
+        addAndMakeVisible (download);
+        addAndMakeVisible (close);
+    }
+    void resized() override
+    {
+        close.setBounds (getWidth() - 40, 7, 32, 32);
+        download.setBounds (close.getX() - 112, 8, 104, 30);
+    }
+    void paint (juce::Graphics& g) override
+    {
+        auto r = getLocalBounds().toFloat().reduced (0.5f);
+        drawPanel (g, r, juce::Colour (0xff1d1926), juce::Colour (0xff6b5426), 10.0f);
+        g.setColour (amber);
+        g.fillEllipse (16.0f, r.getCentreY() - 4.0f, 8.0f, 8.0f);
+        g.setColour (ink);
+        g.setFont (ui (13.0f, true));
+        g.drawFittedText (tr ("updateText").replace ("%v", version).replace ("%c", JucePlugin_VersionString),
+                          juce::Rectangle<int> (34, 0, download.getX() - 44, getHeight()), juce::Justification::centredLeft, 1, 0.8f);
+    }
+    juce::TextButton download;
+    IconButton close { IconButton::Close };
+    juce::String version, page;
+    bool dismissed = false;
+};
+
 // ================================================================ RootView
 class RootView : public juce::Component
 {
@@ -828,6 +907,15 @@ public:
             b->onClick = [this, i] { proc.setLanguage (i); };
             addAndMakeVisible (b);
         }
+        gearBtn.setTitle ("Audio settings");
+        gearBtn.onClick = [] {
+           #if JucePlugin_Build_Standalone
+            if (auto* h = standaloneHolder()) h->showAudioSettingsDialog();
+           #endif
+        };
+        addChildComponent (gearBtn);
+        gearBtn.setVisible (isStandalone());
+        setWantsKeyboardFocus (isStandalone());
         helpBtn.onClick = [this] { help.refreshText(); help.setVisible (true); help.toFront (true); };
         helpBtn.setTitle ("Help");
         addAndMakeVisible (helpBtn);
@@ -888,6 +976,7 @@ public:
         bigKnob.getProperties().set ("thickness", 6.0);
         bigKnob.onValueChange = [this] { repaint (mixArea()); };
         amountAttach = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (st, ids::amount, bigKnob);
+        bigKnob.setDoubleClickReturnValue (true, 0.75);
         addAndMakeVisible (bigKnob);
         for (int i = 0; i < 4; ++i)
         {
@@ -913,6 +1002,7 @@ public:
         addChildComponent (doneDlg);
         addChildComponent (help);
         exportDlg.tile.onDropped = [this] { exportDlg.setVisible (false); proc.setFinished (true); };
+        addChildComponent (updateBanner);
         keyPrompt.onOpen = [this] { suggestion.setVisible (false); };
 
         setSize (MelodizerEditor::designW, MelodizerEditor::designH);
@@ -941,12 +1031,14 @@ public:
         for (int i = 0; i < 2; ++i) { viewBtns[i]->setBounds (x, 14, 80, 28); x += 82; }
         viewGroup = juce::Rectangle<int> (viewBtns[0]->getX() - 3, 11, 167, 34);
         x += 12;
-        keyChip.setBounds (x, 10, 1000 - x, 36);
+        const int gx = isStandalone() ? 44 : 0;   // room for the audio-settings button
+        keyChip.setBounds (x, 10, 1000 - gx - x, 36);
         powerBtn.setBounds (1140, 10, 40, 36);
         helpBtn.setBounds (1094, 10, 40, 36);
-        langBtns[1]->setBounds (1050, 14, 34, 28);
-        langBtns[0]->setBounds (1014, 14, 34, 28);
-        langGroup = juce::Rectangle<int> (1011, 11, 76, 34);
+        gearBtn.setBounds (1050, 10, 40, 36);
+        langBtns[1]->setBounds (1050 - gx, 14, 34, 28);
+        langBtns[0]->setBounds (1014 - gx, 14, 34, 28);
+        langGroup = juce::Rectangle<int> (1011 - gx, 11, 76, 34);
 
         for (int i = 0; i < 8; ++i) cards[i]->setBounds (cardBounds (i));
 
@@ -1292,6 +1384,8 @@ public:
             {
                 detailAttach.reset();
                 detailAttach = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (st, pid, detailSlider);
+                if (auto* prm = st.getParameter (pid))
+                    detailSlider.setDoubleClickReturnValue (true, prm->convertFrom0to1 (prm->getDefaultValue()));
                 detailSliderParam = pid;
             }
             detailSliderLabel = selected == 3 ? tr ("globalPitch") : tr (slots[(size_t) selected - 5].titleKey);
@@ -1334,6 +1428,45 @@ public:
         exportBtn.setEnabled (hasClip);
         powerBtn.repaint();
 
+        // tooltips
+        for (auto* b : moodBtns) b->setTooltip (tr ("t.mood"));
+        for (auto* b : viewBtns) b->setTooltip (tr ("t.view"));
+        for (auto* b : langBtns) b->setTooltip (tr ("t.lang"));
+        keyChip.setTooltip (tr ("t.keyChip"));
+        helpBtn.setTooltip (tr ("t.help"));
+        powerBtn.setTooltip (tr ("t.power"));
+        gearBtn.setTooltip (tr ("t.gear"));
+        {
+            const char* cardDesc[] = { "d.input", "d.key", "d.result", "d.pitch", "d.octave", nullptr, nullptr, "d.output" };
+            for (int i = 0; i < 8; ++i)
+            {
+                const auto desc = (i == 5 || i == 6) ? tr (slots[(size_t) i - 5].descKey) : tr (cardDesc[i]);
+                cards[i]->setTooltip (desc + "\n" + tr ("t.card"));
+                cards[i]->knob.setTooltip (desc + "\n" + tr ("t.knob"));
+                cards[i]->toggle.setTooltip (tr ("t.toggle"));
+            }
+            for (auto* b : cards[4]->segs) b->setTooltip (tr ("t.octaveSeg"));
+            for (auto* b : bigOct) b->setTooltip (tr ("t.octaveSeg"));
+        }
+        const bool czTip = text::language() == 1;
+        bigKnob.setTooltip (u8 (czTip ? info.knobDescCZ : info.knobDescEN) + "\n" + tr ("t.knob"));
+        for (auto* b : ladderBtns) b->setTooltip (tr ("t.ladder"));
+        for (int i = 0; i < 4; ++i)
+            familyBtns[i]->setTooltip (u8 (czTip ? info.families[(size_t) i].descCZ : info.families[(size_t) i].descEN));
+        syncToggle.setTooltip (tr ("t.sync"));
+        playBtn.setTooltip (isStandalone() ? tr ("t.playStandalone") : tr ("t.play"));
+        exportBtn.setTooltip (tr ("t.export"));
+        resetBtn.setTooltip (tr ("t.reset"));
+        loadBtn.setTooltip (tr ("t.load"));
+        trackBox.setTooltip (tr ("t.track"));
+        changeKeyBtn.setTooltip (tr ("t.changeKey"));
+        soundToggle.setTooltip (tr ("t.sound"));
+        midiToggle.setTooltip (tr ("t.midiOut"));
+        detailSlider.setTooltip (detailDesc + "\n" + tr ("t.knob"));
+        roll.setTooltip (tr ("t.roll"));
+        updateBanner.download.setButtonText (tr ("download"));
+        updateBanner.repaint();
+
         // overlays
         keyPrompt.refreshText();
         exportDlg.refreshText();
@@ -1348,6 +1481,28 @@ public:
 
         roll.repaint();
         repaint();
+    }
+
+    // Shown when a newer release exists on GitHub.
+    void showUpdate (const juce::String& version, const juce::String& page)
+    {
+        if (updateBanner.dismissed || updateBanner.version == version) return;
+        updateBanner.version = version;
+        updateBanner.page = page;
+        updateBanner.download.setButtonText (tr ("download"));
+        updateBanner.setBounds (330, 62, 540, 46);
+        updateBanner.setVisible (true);
+        updateBanner.toFront (false);
+    }
+
+    bool keyPressed (const juce::KeyPress& key) override
+    {
+        if (key == juce::KeyPress::spaceKey && isStandalone())
+        {
+            if (proc.hasClip() && ! proc.isFinished()) proc.setInternalPlay (! proc.isInternalPlaying());
+            return true;
+        }
+        return false;
     }
 
     void tick()
@@ -1372,7 +1527,8 @@ public:
     juce::OwnedArray<juce::TextButton> moodBtns, viewBtns, langBtns, familyBtns, ladderBtns, bigOct;
     juce::Rectangle<int> moodGroup, viewGroup, langGroup;
     juce::TextButton keyChip, resetBtn, loadBtn, changeKeyBtn, exportBtn;
-    IconButton helpBtn { IconButton::Help }, powerBtn { IconButton::Power }, playBtn { IconButton::Play };
+    IconButton helpBtn { IconButton::Help }, powerBtn { IconButton::Power }, playBtn { IconButton::Play }, gearBtn { IconButton::Gear };
+    UpdateBanner updateBanner;
     juce::OwnedArray<Card> cards;
     juce::ComboBox trackBox;
     juce::Slider detailSlider, bigKnob;
@@ -1429,7 +1585,39 @@ void MelodizerEditor::debugShow (const juce::String& what)
 }
 
 void MelodizerEditor::changeListenerCallback (juce::ChangeBroadcaster*) { root->refresh(); }
-void MelodizerEditor::timerCallback() { root->tick(); }
+void MelodizerEditor::timerCallback()
+{
+    root->tick();
+
+    if (const auto v = updater->getNewerVersion(); v.isNotEmpty())
+        root->showUpdate (v, updater->getReleasePage());
+
+   #if JucePlugin_Build_Standalone
+    // Standalone: when the output device disappears (headphones unplugged, AirPods put away),
+    // fall back to the system's default output instead of going silent.
+    if (auto* h = standaloneHolder(); h != nullptr && ++deviceCheckCounter >= 30)
+    {
+        deviceCheckCounter = 0;
+        auto* dev = h->deviceManager.getCurrentAudioDevice();
+        if (dev == nullptr || ! dev->isOpen() || ! dev->isPlaying())
+            h->deviceManager.initialiseWithDefaultDevices (0, 2);
+    }
+   #endif
+
+    if (isStandalone() && ! standaloneWindowSetUp)
+    {
+        if (auto* w = findParentComponentOfClass<juce::DocumentWindow>())
+        {
+            standaloneWindowSetUp = true;
+            // Close / minimise where the system puts them (left on macOS, right on Windows).
+            w->setUsingNativeTitleBar (true);
+            for (auto* c : w->getChildren())
+                if (auto* b = dynamic_cast<juce::TextButton*> (c); b != nullptr && b->getButtonText() == "Options")
+                    b->setVisible (false);   // replaced by the audio-settings button in the header
+            root->grabKeyboardFocus();
+        }
+    }
+}
 
 bool MelodizerEditor::isInterestedInFileDrag (const juce::StringArray& files)
 {

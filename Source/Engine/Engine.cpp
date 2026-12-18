@@ -230,18 +230,25 @@ int previousSourceNote (const std::vector<OutNote>& n, int i)
     return -1;
 }
 
-// Pick k items spread evenly from `items`, always including the last one.
-std::vector<int> pickSpread (const std::vector<int>& items, float fraction)
+// The last k phrase ends, k growing with `fraction`: turning the knob up always adds
+// the next phrase end before it, so the result changes step by step and predictably.
+std::vector<int> pickFromEnd (const std::vector<int>& items, float fraction)
 {
     std::vector<int> out;
     const int n = (int) items.size();
-    const int k = std::clamp ((int) std::lround (fraction * n), 0, n);
+    if (n == 0 || fraction <= 0.0f) return out;
+    const int k = std::clamp ((int) std::ceil (fraction * n - 1e-4), 1, n);
     for (int i = 0; i < k; ++i)
-    {
-        const int idx = n - 1 - (int) std::lround ((double) i * n / std::max (1, k));
-        out.push_back (items[(size_t) std::clamp (idx, 0, n - 1)]);
-    }
+        out.push_back (items[(size_t) (n - 1 - i)]);
     return out;
+}
+
+// Moves `p` by octaves until it is at most `maxLeap` semitones from `ref`.
+int foldTowards (int p, int ref, int maxLeap)
+{
+    while (p - ref > maxLeap) p -= 12;
+    while (ref - p > maxLeap) p += 12;
+    return p;
 }
 } // namespace
 
@@ -403,7 +410,7 @@ Result process (const std::vector<Note>& input, const Settings& s)
             break;
 
         case Mood::Happy:
-            for (int i : pickSpread (ends, s.lift))
+            for (int i : pickFromEnd (ends, s.lift))
             {
                 const int prev = previousSourceNote (out, i);
                 if (prev >= 0 && out[(size_t) i].note.pitch < out[(size_t) prev].note.pitch)
@@ -413,18 +420,16 @@ Result process (const std::vector<Note>& input, const Settings& s)
 
         case Mood::Melancholic:
         {
-            // Unresolved endings: phrases that end on the root end on the 3rd or 5th instead.
-            for (int i : pickSpread (ends, s.endings))
+            // Unresolved endings: phrases that end on the root end on the 3rd above it instead.
+            // The knob takes phrase ends from the last one backwards, always to the same note.
+            for (int i : pickFromEnd (ends, s.endings))
             {
                 auto& n = out[(size_t) i].note;
-                if (degreeOf (n.pitch, root, tgt) != 0) continue;
-                const int third = n.pitch + tgt[2], fifthDown = n.pitch - 12 + tgt[4];
-                const int prev = previousSourceNote (out, i);
-                const int ref = prev >= 0 ? out[(size_t) prev].note.pitch : n.pitch;
-                n.pitch = std::abs (third - ref) <= std::abs (fifthDown - ref) ? third : fifthDown;
+                if (degreeOf (n.pitch, root, tgt) == 0)
+                    n.pitch += tgt[2];
             }
             // Sigh: a step up into a phrase end becomes a step down.
-            for (int i : pickSpread (ends, s.sigh + (s.family == 3 ? 0.3f : 0.0f)))
+            for (int i : pickFromEnd (ends, std::min (1.0f, s.sigh + (s.family == 3 ? 0.3f : 0.0f))))
             {
                 const int prev = previousSourceNote (out, i);
                 if (prev < 0) continue;
@@ -443,40 +448,59 @@ Result process (const std::vector<Note>& input, const Settings& s)
 
         case Mood::Epic:
         {
+            constexpr int maxLeap = 9;   // a major sixth: wider leaps stop sounding like one melody
             if (! out.empty() && s.stretch > 0.0f)
             {
+                // Widen every interval around the first note by up to 50 %, in scale steps...
                 const auto anchor = toStep (out.front().note.pitch, root, tgt).step;
-                const double factor = 1.0 + s.stretch;
+                const double factor = 1.0 + 0.5 * s.stretch;
                 for (auto& o : out)
                 {
                     auto st = toStep (o.note.pitch, root, tgt);
                     st.step = anchor + (int) std::lround ((st.step - anchor) * factor);
                     o.note.pitch = fromStep (st, root, tgt);
                 }
+                // ...but never into a leap the ear cannot follow.
+                for (size_t i = 1; i < out.size(); ++i)
+                    out[i].note.pitch = foldTowards (out[i].note.pitch, out[i - 1].note.pitch, maxLeap);
             }
             if (! out.empty() && s.amount > 0.5f)
             {
+                // Lift the climax by one or two scale steps where that keeps the leap in range.
                 int top = 0;
                 for (auto& o : out) top = std::max (top, o.note.pitch);
                 const int lift = s.amount > 0.85f ? 2 : 1;
-                for (auto& o : out)
-                    if (o.note.pitch == top)
+                for (size_t i = 0; i < out.size(); ++i)
+                    if (out[i].note.pitch == top)
                     {
-                        auto st = toStep (o.note.pitch, root, tgt);
+                        auto st = toStep (top, root, tgt);
                         st.step += lift;
-                        o.note.pitch = fromStep (st, root, tgt);
+                        const int lifted = fromStep (st, root, tgt);
+                        if (i == 0 || std::abs (lifted - out[i - 1].note.pitch) <= maxLeap)
+                            out[i].note.pitch = lifted;
                     }
             }
             if (s.doubling > 0.0f)
             {
+                // Octave below every note; from 50 % also the fifth above that octave (a power chord).
                 const size_t n = out.size();
                 for (size_t i = 0; i < n; ++i)
                 {
                     OutNote d = out[i];
                     d.sourceIndex = -1;
                     d.note.pitch -= 12;
-                    d.note.velocity = std::max (1, (int) std::lround (d.note.velocity * (0.4f + 0.6f * s.doubling)));
+                    d.note.velocity = std::max (1, (int) std::lround (d.note.velocity * (0.45f + 0.5f * s.doubling)));
                     out.push_back (d);
+                    if (s.doubling >= 0.5f)
+                    {
+                        auto st = toStep (d.note.pitch, root, tgt);
+                        st.offset = 0;
+                        st.step += 4;
+                        OutNote f = d;
+                        f.note.pitch = fromStep (st, root, tgt);
+                        f.note.velocity = std::max (1, (int) std::lround (d.note.velocity * 0.8f));
+                        out.push_back (f);
+                    }
                 }
             }
             break;
@@ -485,6 +509,7 @@ Result process (const std::vector<Note>& input, const Settings& s)
         case Mood::Hypnotic:
         {
             if (out.empty()) break;
+            // 1) Narrow range around the melody's centre.
             std::vector<int> pitches;
             for (auto& o : out) pitches.push_back (o.note.pitch);
             std::nth_element (pitches.begin(), pitches.begin() + (long) pitches.size() / 2, pitches.end());
@@ -497,35 +522,76 @@ Result process (const std::vector<Note>& input, const Settings& s)
                 while (d < -limit) d += 12;
                 o.note.pitch = centre + d;
             }
-            const float pedal = s.pedal + (s.family == 2 ? 0.35f : 0.0f);
+            if (s.amount < 0.25f) break;
+
+            // 2) A steady pulse: one note per grid step, taken from whatever the melody plays there.
+            const double grid = s.pulse < 0.34f ? 1.0 : (s.pulse < 0.67f ? 0.5 : 0.25);
+            const double clipLen = clipLengthBeats (input);
+            std::vector<OutNote> pulse;
+            int last = -1;
+            for (double t = 0.0; t < clipLen - 1e-6; t += grid)
+            {
+                int pick = -1;
+                for (size_t i = 0; i < out.size(); ++i)
+                    if (out[i].note.start <= t + 1e-6) pick = (int) i;   // latest note started by t
+                if (pick < 0) continue;                                    // nothing played yet
+                OutNote q = out[(size_t) pick];
+                const bool onset = std::abs (q.note.start - t) < 1e-6;
+                q.sourceIndex = onset ? out[(size_t) pick].sourceIndex : -1;
+                q.note.start = t;
+                q.note.length = grid * 0.95;
+                const bool onBeat = std::abs (t - std::round (t)) < 1e-6;
+                q.note.velocity = onBeat ? 100 : 76;
+                pulse.push_back (q);
+                last = pick;
+            }
+            (void) last;
+
+            // 3) Repetition: from 50 % a motif of 4 beats (2 beats from 75 %) loops through the clip.
+            //    Every fourth repetition keeps the melody's own notes, so the loop keeps evolving.
+            if (s.amount >= 0.5f && ! pulse.empty())
+            {
+                const double motifLen = s.amount >= 0.75f ? 2.0 : 4.0;
+                std::vector<OutNote> motif;
+                for (auto& q : pulse) if (q.note.start < motifLen - 1e-6) motif.push_back (q);
+                std::vector<OutNote> looped;
+                const int segments = (int) std::ceil (clipLen / motifLen - 1e-6);
+                for (int k = 0; k < segments; ++k)
+                {
+                    const double from = k * motifLen, to = from + motifLen;
+                    if (k % 4 == 3)
+                    {
+                        for (auto& q : pulse) if (q.note.start >= from - 1e-6 && q.note.start < to - 1e-6) looped.push_back (q);
+                    }
+                    else
+                    {
+                        for (auto q : motif)
+                        {
+                            q.note.start += from;
+                            if (q.note.start >= clipLen - 1e-6) continue;
+                            q.sourceIndex = k == 0 ? q.sourceIndex : -1;
+                            looped.push_back (q);
+                        }
+                    }
+                }
+                pulse.swap (looped);
+            }
+            out.swap (pulse);
+
+            // 4) Pedal: a soft root drone under each bar.
+            const float pedal = std::min (1.0f, s.pedal + (s.family == 2 ? 0.35f : 0.0f));
             if (pedal > 0.0f)
             {
                 int lo = 127;
                 for (auto& o : out) lo = std::min (lo, o.note.pitch);
-                int pedalPitch = lo - mod12 (lo - root);
-                const int every = std::clamp ((int) std::lround (8.0f - 6.0f * std::min (1.0f, pedal)), 2, 8);
-                int count = 0;
-                for (auto& o : out)
-                    if (++count % every == 0) o.note.pitch = pedalPitch;
-            }
-            if (s.pulse > 0.0f)
-            {
-                const double piece = s.pulse < 0.5f ? 0.5 : 0.25;
-                std::vector<OutNote> split;
-                for (auto& o : out)
+                const int dronePitch = lo - 12 - mod12 (lo - root);
+                for (double bar = 0.0; bar < clipLen - 1e-6; bar += 4.0)
                 {
-                    if (o.note.length < 1.0 - 1e-6) { split.push_back (o); continue; }
-                    const int pieces = std::max (1, (int) std::floor (o.note.length / piece + 1e-6));
-                    for (int k = 0; k < pieces; ++k)
-                    {
-                        OutNote q = o;
-                        q.note.start = o.note.start + k * piece;
-                        q.note.length = piece * 0.9;
-                        if (k > 0) q.sourceIndex = -1;
-                        split.push_back (q);
-                    }
+                    OutNote d;
+                    d.note = { bar, 3.9, std::max (0, dronePitch), (int) std::lround (30 + 50 * pedal), out.empty() ? 1 : out.front().note.channel };
+                    d.sourceIndex = -1;
+                    out.push_back (d);
                 }
-                out.swap (split);
             }
             break;
         }

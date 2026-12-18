@@ -4,7 +4,7 @@ MELODIZER for Windows
 1. Close your DAW.
 2. Copy the folder MELODIZER.vst3 to:
        C:\Program Files\Common Files\VST3
-3. Open your DAW and rescan plugins. MELODIZER shows up as an instrument (by SilentOne).
+3. Open your DAW and rescan plugins. MELODIZER shows up as an instrument (by silenTone).
 4. MELODIZER.exe is a standalone version you can run without a DAW.
 
 Windows may warn that the app is from an unknown publisher (it is not code-signed):

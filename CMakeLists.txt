@@ -6,7 +6,7 @@ if (APPLE)
     set (CMAKE_OSX_DEPLOYMENT_TARGET "10.13" CACHE STRING "")
 endif()
 
-project (MELODIZER VERSION 1.0.0 LANGUAGES C CXX)
+project (MELODIZER VERSION 1.1.0 LANGUAGES C CXX)
 
 set (CMAKE_CXX_STANDARD 17)
 set (CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -24,9 +24,10 @@ else()
 endif()
 
 juce_add_plugin (Melodizer
-    COMPANY_NAME "SilentOne"
+    COMPANY_NAME "silenTone"
     COMPANY_WEBSITE "https://github.com/musicbysilentone"
     BUNDLE_ID "com.silentone.melodizer"
+    ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/Resources/icon.png"
     PLUGIN_MANUFACTURER_CODE Slnt
     PLUGIN_CODE Mldz
     FORMATS VST3 Standalone

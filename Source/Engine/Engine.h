@@ -100,10 +100,10 @@ struct Settings
     float sigh = 0.4f;
     // Epic
     float stretch = 0.4f;
-    float doubling = 0.0f;   // > 0 adds an octave-below layer (velocity scale)
+    float doubling = 0.5f;   // > 0 adds an octave below; from 0.5 also a fifth (power chord)
     // Hypnotic
     float pedal = 0.3f;
-    float pulse = 0.0f;      // > 0 splits long notes into repeated 8ths/16ths
+    float pulse = 0.5f;      // grid: < 0.34 quarters, < 0.67 eighths, else sixteenths
 };
 
 // ---------------------------------------------------------------- analysis

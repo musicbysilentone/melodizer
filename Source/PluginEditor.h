@@ -3,6 +3,7 @@
 #include <JuceHeader.h>
 #include "PluginProcessor.h"
 #include "UI/Theme.h"
+#include "UI/UpdateChecker.h"
 
 class RootView;
 
@@ -35,6 +36,10 @@ private:
     MelodizerProcessor& proc;
     theme::LookAndFeel lnf;
     std::unique_ptr<RootView> root;
+    juce::TooltipWindow tooltipWindow { this, 700 };
+    juce::SharedResourcePointer<UpdateChecker> updater;
+    int deviceCheckCounter = 0;
+    bool standaloneWindowSetUp = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MelodizerEditor)
 };
