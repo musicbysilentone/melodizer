@@ -20,10 +20,10 @@ jobs:
             name: Windows
           - os: macos-15
             name: macOS-15
-          - os: macos-14
-            name: macOS-14
-          - os: macos-13
-            name: macOS-13-Intel
+          - os: macos-26
+            name: macOS-26
+          - os: macos-15-intel
+            name: macOS-15-Intel
     runs-on: ${{ matrix.os }}
     name: ${{ matrix.name }}
 
