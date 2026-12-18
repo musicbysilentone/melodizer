@@ -1,0 +1,14 @@
+MELODIZER for macOS (Apple Silicon and Intel)
+=============================================
+
+1. Close your DAW.
+2. Copy MELODIZER.vst3 to:
+       /Library/Audio/Plug-Ins/VST3        (all users)
+   or  ~/Library/Audio/Plug-Ins/VST3       (only you)
+3. The plugin is not notarised by Apple, so macOS blocks it the first time.
+   Open Terminal and run:
+       sudo xattr -dr com.apple.quarantine /Library/Audio/Plug-Ins/VST3/MELODIZER.vst3
+   (use the ~/Library path if you put it there)
+4. Open your DAW and rescan plugins. MELODIZER shows up as an instrument (by SilentOne).
+5. MELODIZER.app is a standalone version. If macOS blocks it, right-click > Open,
+   or run:  xattr -dr com.apple.quarantine /path/to/MELODIZER.app
