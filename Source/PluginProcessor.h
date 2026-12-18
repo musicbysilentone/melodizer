@@ -143,6 +143,9 @@ private:
     double internalBeat = 0.0;
     double lastHostBpm = 120.0;
     double expectedNextBeat = -1.0;
+    double hostAnchor = 0.0;       // host position where the clip's beat 0 sits
+    double lastHostEnd = -1.0;
+    std::atomic<bool> restartInternal { false };
     bool wasPlaying = false;
     std::array<std::array<bool, 128>, 17> sounding {};
 

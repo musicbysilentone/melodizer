@@ -72,5 +72,32 @@ int main (int argc, char** argv)
         }
         std::printf ("audio: %d note-ons, %d note-offs in 8 s, peak %.3f\n", ons, offs, peak);
     }
+    // Host start in the middle of the song: the clip must still start from its first note.
+    {
+        struct FakeHead : juce::AudioPlayHead
+        {
+            double ppq = 6.0;
+            juce::Optional<PositionInfo> getPosition() const override
+            {
+                PositionInfo p; p.setIsPlaying (true); p.setBpm (120.0); p.setPpqPosition (ppq); return p;
+            }
+        } head;
+        MelodizerProcessor proc;
+        juce::String err;
+        proc.loadMidiFile (midi, err);
+        proc.confirmKey (0, mel::Ionian);
+        proc.prepareToPlay (48000, 512);
+        proc.setPlayHead (&head);
+        juce::AudioBuffer<float> buf (2, 512);
+        int firstPitch = -1, firstPos = -1;
+        for (int b = 0; b < 20 && firstPitch < 0; ++b)
+        {
+            juce::MidiBuffer m;
+            proc.processBlock (buf, m);
+            for (auto meta : m) { auto msg = meta.getMessage(); if (msg.isNoteOn() && firstPitch < 0) { firstPitch = msg.getNoteNumber(); firstPos = b * 512 + meta.samplePosition; } }
+            head.ppq += 512.0 / 48000.0 * 2.0;
+        }
+        std::printf ("host start at beat 6: first note %d at sample %d (expected 63 at 0)\n", firstPitch, firstPos);
+    }
     return 0;
 }

@@ -411,7 +411,7 @@ void MelodizerProcessor::setFinished (bool shouldBeFinished)
 
 void MelodizerProcessor::setInternalPlay (bool shouldPlay)
 {
-    internalBeat = 0.0;
+    restartInternal = true;   // the audio thread rewinds to the clip's start
     internalPlaying = shouldPlay;
     resetRequested = true;
     sendChangeMessage();
@@ -508,10 +508,27 @@ void MelodizerProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
         const double bpm = useHost ? lastHostBpm : (wrapperType == wrapperType_Standalone ? clipBpm : lastHostBpm);
         const double samplesPerBeat = sampleRateHz * 60.0 / juce::jmax (20.0, bpm);
         const double blockBeats = numSamples / samplesPerBeat;
-        const double from = useHost ? hostBeat : internalBeat;
+        // The clip always starts from its beginning when playback starts, and again whenever
+        // the host jumps (a new start position, or a DAW loop going round).
+        if (useHost)
+        {
+            const bool jumped = lastHostEnd >= 0.0 && std::abs (hostBeat - lastHostEnd) > 1e-3;
+            if (! wasPlaying || jumped)
+            {
+                hostAnchor = hostBeat;
+                allNotesOff (out, 0);
+            }
+            lastHostEnd = hostBeat + blockBeats;
+        }
+        else
+        {
+            lastHostEnd = -1.0;
+            if (restartInternal.exchange (false) || ! wasPlaying) internalBeat = 0.0;
+        }
+        const double from = useHost ? hostBeat - hostAnchor : internalBeat;
 
         if (expectedNextBeat >= 0.0 && std::abs (from - expectedNextBeat) > 1e-3)
-            allNotesOff (out, 0);   // transport jumped
+            allNotesOff (out, 0);   // position jumped
 
         const bool original = apvts.getRawParameterValue (ids::view)->load() < 0.5f;
         emitRange (original ? data->original : data->processed, data->loopLength, from, from + blockBeats, samplesPerBeat, out, numSamples);
@@ -520,6 +537,8 @@ void MelodizerProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
         if (useInternal) internalBeat += blockBeats;
         playheadBeat = std::fmod (std::fmod (from, data->loopLength) + data->loopLength, data->loopLength);
     }
+    else
+        lastHostEnd = -1.0;
     playheadActive = playingNow;
     wasPlaying = playingNow;
 
